@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Daya Pisah & Daya Kumpul Teleskop</title>
+    <style>
+        :root {
+            --bg: #0b0f19;
+            --panel: #161b22;
+            --text: #ecf0f1;
+            --blue: #38bdf8;
+            --green: #2ecc71;
+            --yellow: #f1c40f;
+            --purple: #a855f7;
+            --red: #ff7b72;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg); color: var(--text);
+            margin: 0; padding: 20px; display: flex;
+            flex-direction: column; align-items: center;
+        }
+        .container { max-width: 950px; width: 100%; }
+        h1 { text-align: center; color: var(--blue); margin-top: 0; font-size: 24px; }
+        p.subtitle { text-align: center; color: #8b949e; font-size: 14px; margin-bottom: 20px; }
+
+        /* Panel Kontrol */
+        .controls {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 15px; background: var(--panel); padding: 20px;
+            border-radius: 12px; border: 1px solid #30363d; margin-bottom: 20px;
+        }
+        .control-group { display: flex; flex-direction: column; }
+        label { font-size: 13px; font-weight: bold; margin-bottom: 8px; color: #8b949e; display: flex; justify-content: space-between; }
+        label span { color: var(--blue); font-size: 15px; }
+        input[type=range] { width: 100%; cursor: pointer; }
+
+        /* Kanvas & Visualisasi */
+        .visual-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 15px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 768px) { .visual-grid { grid-template-columns: 1fr; } }
+
+        .canvas-card {
+            background: var(--panel); border: 1px solid #30363d;
+            border-radius: 12px; padding: 15px; display: flex;
+            flex-direction: column; align-items: center;
+        }
+        .canvas-title { font-size: 14px; font-weight: bold; color: var(--yellow); margin-bottom: 10px; }
+        canvas { background: #05080f; border-radius: 8px; border: 1px solid #21262d; width: 100%; height: 250px; }
+
+        /* Kartu Hasil Perhitungan */
+        .results {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px; margin-bottom: 20px;
+        }
+        .card {
+            background: var(--panel); padding: 15px; border-radius: 10px;
+            border-left: 4px solid var(--blue); text-align: center; border: 1px solid #30363d;
+            border-left-width: 4px;
+        }
+        .card h3 { margin: 0; font-size: 11px; color: #8b949e; text-transform: uppercase; }
+        .card .val { font-size: 20px; font-weight: bold; margin: 8px 0 4px 0; color: #fff; }
+        .card .desc { font-size: 11px; color: #8b949e; }
+        
+        #card-rayleigh { border-left-color: var(--blue); }
+        #card-dawes { border-left-color: var(--green); }
+        #card-lgp { border-left-color: var(--yellow); }
+        #card-mag { border-left-color: var(--purple); }
+
+        .desc-box {
+            background: var(--panel); padding: 20px; border-radius: 12px;
+            border-left: 5px solid var(--green); border: 1px solid #30363d;
+            border-left-width: 5px; font-size: 14px; line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🔭 Simulasi Daya Pisah (Resolusi) & LGP Teleskop</h1>
+    <p class="subtitle">Bedah rumus: <b>θ<sub>res</sub> = 1,22 (λ / D<sub>t</sub>)</b> dan <b>LGP = (D<sub>t</sub> / D<sub>m</sub>)²</b></p>
+
+    <!-- Kontrol Slider -->
+    <div class="controls">
+        <div class="control-group">
+            <label>1. Diameter Teleskop (D<sub>t</sub>): <span id="val-dt">100 mm</span></label>
+            <input type="range" id="slider-dt" min="40" max="300" step="10" value="100">
+        </div>
+        <div class="control-group">
+            <label>2. Jarak Sudut 2 Bintang Ganda di Langit: <span id="val-angle">1.50 '' (detik busur)</span></label>
+            <input type="range" id="slider-angle" min="0.30" max="3.00" step="0.05" value="1.50">
+        </div>
+        <div class="control-group">
+            <label>3. Pupil Mata Manusia (D<sub>m</sub>): <span id="val-dm">7 mm (Gelap Gulita)</span></label>
+            <input type="range" id="slider-dm" min="3" max="7" step="1" value="7">
+        </div>
+    </div>
+
+    <!-- Area Kanvas -->
+    <div class="visual-grid">
+        <div class="canvas-card">
+            <div class="canvas-title">🟢 Visualisasi Daya Pisah (Bintang Ganda)</div>
+            <canvas id="resCanvas" width="400" height="250"></canvas>
+            <div id="res-status" style="margin-top: 10px; font-weight: bold; font-size: 13px; color: var(--green);">Terpisah Jelas (Resolved)</div>
+        </div>
+        <div class="canvas-card">
+            <div class="canvas-title">✨ Visualisasi LGP & Magnitudo Batas</div>
+            <canvas id="lgpCanvas" width="400" height="250"></canvas>
+            <div style="margin-top: 10px; font-size: 12px; color: #8b949e;">Makin terang = makin banyak bintang redup terlihat</div>
+        </div>
+    </div>
+
+    <!-- Hasil Digital -->
+    <div class="results">
+        <div class="card" id="card-rayleigh">
+            <h3>Limit Rayleigh (Teori)</h3>
+            <div class="val" id="out-rayleigh">1.38 ''</div>
+            <div class="desc">θ = 1,22 × (λ / D<sub>t</sub>)</div>
+        </div>
+        <div class="card" id="card-dawes">
+            <h3>Limit Dawes (Empiris Mata)</h3>
+            <div class="val" id="out-dawes">1.16 ''</div>
+            <div class="desc">θ = 1,025 × (λ / D<sub>t</sub>)</div>
+        </div>
+        <div class="card" id="card-lgp">
+            <h3>Daya Kumpul (LGP)</h3>
+            <div class="val" id="out-lgp">204×</div>
+            <div class="desc">(D<sub>t</sub> / D<sub>m</sub>)² lipat mata</div>
+        </div>
+        <div class="card" id="card-mag">
+            <h3>Magnitudo Batas (m<sub>t</sub>)</h3>
+            <div class="val" id="out-mag">+11.8</div>
+            <div class="desc">m<sub>m</sub> + 2,5 log(LGP)</div>
+        </div>
+    </div>
+
+    <!-- Penjelasan -->
+    <div class="desc-box">
+        💡 <b>Cara Kerja Simulasi:</b><br>
+        • Coba kecilkan <b>Diameter Teleskop (D<sub>t</sub>)</b> menjadi <b>40 mm</b>. Perhatikan angka Limit Rayleigh dan Dawes akan membesar! Akibatnya, pada kanvas kiri, 2 bintang ganda yang tadinya terpisah akan <b>menyatu menjadi 1 gumpalan buram</b> (tidak mampu dipisahkan / <i>Unresolved</i>).<br>
+        • Sebaliknya, saat Diameter dibesarkan, ketajaman meningkat pesat dan ribuan bintang redup (kanvas kanan) langsung bermunculan karena Daya Kumpul Radiasi (LGP) melonjak drastis!
+    </div>
+</div>
+
+<script>
+    const resCanvas = document.getElementById('resCanvas');
+    const resCtx = resCanvas.getContext('2d');
+    
+    const lgpCanvas = document.getElementById('lgpCanvas');
+    const lgpCtx = lgpCanvas.getContext('2d');
+
+    const sDt = document.getElementById('slider-dt');
+    const sAngle = document.getElementById('slider-angle');
+    const sDm = document.getElementById('slider-dm');
+
+    // Generate random star field untuk LGP canvas (disimpan agar tidak ganti2 posisi tiap render)
+    const bgStars = [];
+    for(let i=0; i<150; i++) {
+        bgStars.push({
+            x: Math.random() * 400,
+            y: Math.random() * 250,
+            mag: 6 + Math.random() * 8 // dari mag 6 sampai mag 14
+        });
+    }
+
+    function updateAll() {
+        const dt = parseInt(sDt.value);
+        const starAngle = parseFloat(sAngle.value);
+        const dm = parseInt(sDm.value);
+
+        document.getElementById('val-dt').textContent = `${dt} mm`;
+        document.getElementById('val-angle').textContent = `${starAngle.toFixed(2)} '' (detik busur)`;
+        document.getElementById('val-dm').textContent = `${dm} mm`;
+
+        // 1. Rumus Resolusi Sudut (dalam satuan detik busur '')
+        // λ = 550 nm = 5.5e-4 mm. 1 radian = 206265 detik busur.
+        // Konstan praktis untuk λ=550nm: Rayleigh ≈ 138 / Dt (in mm), Dawes ≈ 116 / Dt (in mm)
+        const rayleigh = 138 / dt;
+        const dawes = 116 / dt;
+
+        // 2. Rumus LGP dan Magnitudo Batas
+        const lgp = Math.pow(dt / dm, 2);
+        const magLimit = 6.0 + 2.5 * Math.log10(lgp); // asumsi mata telanjang mm = +6.0
+
+        // 3. Update Kartu
+        document.getElementById('out-rayleigh').textContent = `${rayleigh.toFixed(2)} ''`;
+        document.getElementById('out-dawes').textContent = `${dawes.toFixed(2)} ''`;
+        document.getElementById('out-lgp').textContent = `${Math.round(lgp)}×`;
+        document.getElementById('out-mag').textContent = `+${magLimit.toFixed(1)}`;
+
+        // 4. Update Status Resolusi
+        const statusEl = document.getElementById('res-status');
+        if (starAngle < dawes) {
+            statusEl.textContent = "❌ Menyatu Buram (Unresolved - Di bawah Limit Dawes)";
+            statusEl.style.color = "var(--red)";
+        } else if (starAngle < rayleigh) {
+            statusEl.textContent = "⚠️ Batas Kritis (Bisa dipisahkan oleh mata/Dawes, tapi menyatu di Rayleigh)";
+            statusEl.style.color = "var(--yellow)";
+        } else {
+            statusEl.textContent = "✅ Terpisah Jelas (Fully Resolved - Di atas Limit Rayleigh)";
+            statusEl.style.color = "var(--green)";
+        }
+
+        // 5. Gambar Kanvas Resolusi (Kiri)
+        drawResolution(starAngle, rayleigh);
+
+        // 6. Gambar Kanvas LGP (Kanan)
+        drawLGP(magLimit);
+    }
+
+    function drawResolution(angle, rayleighLimit) {
+        resCtx.clearRect(0, 0, resCanvas.width, resCanvas.height);
+        const w = resCanvas.width;
+        const h = resCanvas.height;
+        const centerX = w / 2;
+        const centerY = h / 2;
+
+        // Skala visual: jika angle = rayleighLimit, kedua piringan Airy disk bersinggungan tepat di titik 8
+        // Kita buat ukuran Airy disk bergantung pada resolusi (makin kecil Dt -> Airy disk makin besar/buram)
+        const airyRadius = Math.max(25, Math.min(80, rayleighLimit * 30));
+        
+        // Jarak piksel antara dua bintang berbanding lurus dengan sudut bintang di langit
+        const pixelDistance = angle * 30;
+
+        const x1 = centerX - pixelDistance / 2;
+        const x2 = centerX + pixelDistance / 2;
+
+        // Gambar pola difraksi (Airy Disk) sebagai gradien radial hijau seperti di slide
+        drawAiryDisk(resCtx, x1, centerY, airyRadius, "#2ecc71");
+        drawAiryDisk(resCtx, x2, centerY, airyRadius, "#2ecc71");
+
+        // Garis penanda jarak sudut
+        resCtx.strokeStyle = "rgba(255,255,255,0.4)";
+        resCtx.setLineDash([3, 3]);
+        resCtx.beginPath();
+        resCtx.moveTo(x1, centerY + airyRadius + 15);
+        resCtx.lineTo(x2, centerY + airyRadius + 15);
+        resCtx.stroke();
+        resCtx.setLineDash([]);
+        
+        resCtx.fillStyle = "#fff"; resCtx.font = "11px sans-serif";
+        resCtx.textAlign = "center";
+        resCtx.fillText(`Jarak: ${angle.toFixed(2)}''`, centerX, centerY + airyRadius + 30);
+        resCtx.textAlign = "left"; // reset
+    }
+
+    function drawAiryDisk(ctx, x, y, radius, color) {
+        const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        gradient.addColorStop(0, "rgba(46, 204, 113, 0.9)");
+        gradient.addColorStop(0.5, "rgba(46, 204, 113, 0.5)");
+        gradient.addColorStop(0.8, "rgba(46, 204, 113, 0.1)");
+        gradient.addColorStop(1, "rgba(46, 204, 113, 0)");
+
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inti terang bintang
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function drawLGP(magLimit) {
+        lgpCtx.clearRect(0, 0, lgpCanvas.width, lgpCanvas.height);
+
+        // Gambar bintang latar yang magnitudonya di bawah magLimit teleskop
+        bgStars.forEach(star => {
+            if (star.mag <= magLimit) {
+                // Makin terang bintangnya (mag kecil), makin besar dan terang warnanya
+                const brightness = Math.min(1, Math.max(0.1, (magLimit - star.mag) / 6));
+                const size = Math.max(0.8, (14 - star.mag) * 0.3);
+
+                lgpCtx.fillStyle = `rgba(255, 255, 255, ${brightness})`;
+                lgpCtx.shadowColor = "#fff";
+                lgpCtx.shadowBlur = size > 2 ? 6 : 0;
+                
+                lgpCtx.beginPath();
+                lgpCtx.arc(star.x, star.y, size, 0, Math.PI * 2);
+                lgpCtx.fill();
+                lgpCtx.shadowBlur = 0;
+            }
+        });
+
+        // Teks info di pojok
+        lgpCtx.fillStyle = "#f1c40f"; lgpCtx.font = "bold 12px sans-serif";
+        lgpCtx.fillText(`Bintang Terlihat: ≤ mag +${magLimit.toFixed(1)}`, 15, 25);
+    }
+
+    sDt.addEventListener('input', updateAll);
+    sAngle.addEventListener('input', updateAll);
+    sDm.addEventListener('input', updateAll);
+
+    updateAll();
+</script>
+
+</body>
+</html>
